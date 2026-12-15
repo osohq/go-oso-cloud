@@ -1,6 +1,7 @@
 package oso
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -266,6 +267,11 @@ func (this QueryBuilder) asQuery() (query, error) {
 //		BuildQuery(NewQueryFact("allow", actor, action, resource)).
 //		EvaluateExists()
 func (this QueryBuilder) EvaluateExists() (bool, error) {
+	return this.EvaluateExistsCtx(context.Background())
+}
+
+// EvaluateExistsCtx is like [QueryBuilder.EvaluateExists] but uses ctx for cancellation and deadlines.
+func (this QueryBuilder) EvaluateExistsCtx(ctx context.Context) (bool, error) {
 	if this.Error != nil {
 		return false, this.Error
 	}
@@ -273,7 +279,7 @@ func (this QueryBuilder) EvaluateExists() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	results, err := this.oso.postQuery(query)
+	results, err := this.oso.postQuery(ctx, query)
 	if err != nil {
 		return false, err
 	}
@@ -289,6 +295,11 @@ func (this QueryBuilder) EvaluateExists() (bool, error) {
 //		BuildQuery(NewQueryFact("allow", actor, action, resource)).
 //		EvaluateValues(action)
 func (this QueryBuilder) EvaluateValues(t Variable) ([]string, error) {
+	return this.EvaluateValuesCtx(context.Background(), t)
+}
+
+// EvaluateValuesCtx is like [QueryBuilder.EvaluateValues] but uses ctx for cancellation and deadlines.
+func (this QueryBuilder) EvaluateValuesCtx(ctx context.Context, t Variable) ([]string, error) {
 	if this.Error != nil {
 		return nil, this.Error
 	}
@@ -296,7 +307,7 @@ func (this QueryBuilder) EvaluateValues(t Variable) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	results, err := this.oso.postQuery(query)
+	results, err := this.oso.postQuery(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +333,11 @@ func (this QueryBuilder) EvaluateValues(t Variable) ([]string, error) {
 //		BuildQuery(NewQueryFact("allow", actor, action, repo)).
 //		EvaluateCombinations([]Variable {action, repo})
 func (this QueryBuilder) EvaluateCombinations(ts []Variable) ([][]string, error) {
+	return this.EvaluateCombinationsCtx(context.Background(), ts)
+}
+
+// EvaluateCombinationsCtx is like [QueryBuilder.EvaluateCombinations] but uses ctx for cancellation and deadlines.
+func (this QueryBuilder) EvaluateCombinationsCtx(ctx context.Context, ts []Variable) ([][]string, error) {
 	if this.Error != nil {
 		return nil, this.Error
 	}
@@ -329,7 +345,7 @@ func (this QueryBuilder) EvaluateCombinations(ts []Variable) ([][]string, error)
 	if err != nil {
 		return nil, err
 	}
-	results, err := this.oso.postQuery(query)
+	results, err := this.oso.postQuery(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -387,6 +403,11 @@ func (this QueryBuilder) EvaluateCombinations(ts []Variable) ([][]string, error)
 //		BuildQuery(NewQueryFact("allow", actor, action, repo)).
 //		Evaluate(&mapping, map[Variable]Variable{repo: action})
 func (this QueryBuilder) Evaluate(out interface{}, arg interface{}) error {
+	return this.EvaluateCtx(context.Background(), out, arg)
+}
+
+// EvaluateCtx is like [QueryBuilder.Evaluate] but uses ctx for cancellation and deadlines.
+func (this QueryBuilder) EvaluateCtx(ctx context.Context, out interface{}, arg interface{}) error {
 	if this.Error != nil {
 		return this.Error
 	}
@@ -394,7 +415,7 @@ func (this QueryBuilder) Evaluate(out interface{}, arg interface{}) error {
 	if err != nil {
 		return err
 	}
-	results, err := this.oso.postQuery(query)
+	results, err := this.oso.postQuery(ctx, query)
 	if err != nil {
 		return err
 	}
@@ -528,6 +549,11 @@ func handleWildcard(v string) string {
 // If you pass an empty map, the returned SQL query will select a single row
 // with a boolean column called `result`.
 func (this QueryBuilder) EvaluateLocalSelect(columnNamesToQueryVars map[string]Variable) (string, error) {
+	return this.EvaluateLocalSelectCtx(context.Background(), columnNamesToQueryVars)
+}
+
+// EvaluateLocalSelectCtx is like [QueryBuilder.EvaluateLocalSelect] but uses ctx for cancellation and deadlines.
+func (this QueryBuilder) EvaluateLocalSelectCtx(ctx context.Context, columnNamesToQueryVars map[string]Variable) (string, error) {
 	if this.Error != nil {
 		return "", this.Error
 	}
@@ -544,7 +570,7 @@ func (this QueryBuilder) EvaluateLocalSelect(columnNamesToQueryVars map[string]V
 		queryVarsToColumnNames[id] = columnName
 	}
 
-	result, err := this.oso.postQueryLocal(query, localQuerySelect(queryVarsToColumnNames))
+	result, err := this.oso.postQueryLocal(ctx, query, localQuerySelect(queryVarsToColumnNames))
 	if err != nil {
 		return "", err
 	}
@@ -556,6 +582,11 @@ func (this QueryBuilder) EvaluateLocalSelect(columnNamesToQueryVars map[string]V
 // query against your database to filter out unauthorized rows (ie. rows that
 // don't satisfy the Oso query).
 func (this QueryBuilder) EvaluateLocalFilter(columnName string, queryVar Variable) (string, error) {
+	return this.EvaluateLocalFilterCtx(context.Background(), columnName, queryVar)
+}
+
+// EvaluateLocalFilterCtx is like [QueryBuilder.EvaluateLocalFilter] but uses ctx for cancellation and deadlines.
+func (this QueryBuilder) EvaluateLocalFilterCtx(ctx context.Context, columnName string, queryVar Variable) (string, error) {
 	if this.Error != nil {
 		return "", this.Error
 	}
@@ -564,7 +595,7 @@ func (this QueryBuilder) EvaluateLocalFilter(columnName string, queryVar Variabl
 		return "", err
 	}
 
-	result, err := this.oso.postQueryLocal(query, localQueryFilter(columnName, queryVar.id.id))
+	result, err := this.oso.postQueryLocal(ctx, query, localQueryFilter(columnName, queryVar.id.id))
 	if err != nil {
 		return "", err
 	}

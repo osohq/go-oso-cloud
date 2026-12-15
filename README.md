@@ -39,6 +39,25 @@ architecture, check out the
   [Authorization Academy](https://www.osohq.com/developers/authorization-academy)
   guides.
 
+## Cancellation and deadlines
+
+Every method that calls Oso Cloud has a `Ctx` variant that takes a
+`context.Context` as its first argument. The context bounds the whole call,
+including retries, the fallback request, and list pagination:
+
+```go
+ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+defer cancel()
+
+allowed, err := osoClient.AuthorizeCtx(ctx, user, "read", repo)
+if errors.Is(err, context.DeadlineExceeded) {
+	// Oso didn't answer within 500ms.
+}
+```
+
+The `...WithContext` methods (e.g. `AuthorizeWithContext`) take context facts,
+not a `context.Context`; their variants are named `...WithContextCtx`.
+
 ## Community & Support
 
 If you have any questions on Oso Cloud or authorization more generally, you can

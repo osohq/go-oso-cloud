@@ -1,13 +1,14 @@
 package oso
 
 import (
+	"context"
 	"reflect"
 	"testing"
 )
 
 func setupClient() OsoClientImpl {
 	o := NewClient("http://localhost:8081", "e_0123456789_12345_osotesttoken01xiIn").(OsoClientImpl)
-	o.clearData()
+	o.clearData(context.Background())
 	o.Policy(`
 		global {
 		  permissions = ["create_repository"];
