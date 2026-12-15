@@ -1,6 +1,7 @@
 package oso
 
 import (
+	"context"
 	"os"
 	"testing"
 )
@@ -55,7 +56,7 @@ func TestParityHandleSuccess(t *testing.T) {
 		Expected:  true,
 	}
 
-	_, err = osoImpl.postExpectedResult(expectedResult)
+	_, err = osoImpl.postExpectedResult(context.Background(), expectedResult)
 	if err != nil {
 		t.Fatalf("postExpectedResult failed: %v", err)
 	}

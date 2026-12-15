@@ -2,6 +2,7 @@ package oso
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -244,14 +245,14 @@ func (r RequestData) Path() string {
 
 const maxBodySize = 10 * 1024 * 1024
 
-func (c *OsoClientImpl) buildRequest(baseUrl string, requestData RequestData) (*http.Request, error) {
+func (c *OsoClientImpl) buildRequest(ctx context.Context, baseUrl string, requestData RequestData) (*http.Request, error) {
 	url := baseUrl + "/api" + requestData.path
 	body, err := requestData.Body()
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequest(requestData.Method(), url, body)
+	req, err := http.NewRequestWithContext(ctx, requestData.Method(), url, body)
 	if err != nil {
 		return nil, err
 	}
@@ -278,12 +279,12 @@ func (c *OsoClientImpl) buildRequest(baseUrl string, requestData RequestData) (*
 	return req, nil
 }
 
-func (c *OsoClientImpl) apiCall(requestData RequestData) (*http.Request, error) {
-	return c.buildRequest(c.url, requestData)
+func (c *OsoClientImpl) apiCall(ctx context.Context, requestData RequestData) (*http.Request, error) {
+	return c.buildRequest(ctx, c.url, requestData)
 }
 
-func (c *OsoClientImpl) fallbackApiCall(requestData RequestData) (*http.Request, error) {
-	return c.buildRequest(c.fallbackUrl, requestData)
+func (c *OsoClientImpl) fallbackApiCall(ctx context.Context, requestData RequestData) (*http.Request, error) {
+	return c.buildRequest(ctx, c.fallbackUrl, requestData)
 }
 
 func (c *OsoClientImpl) fallbackEligible(path string, method string) bool {
@@ -321,15 +322,19 @@ func (c *OsoClientImpl) fallbackEligible(path string, method string) bool {
 	)
 }
 
-func (c *OsoClientImpl) doRequest(requestData RequestData, output interface{}, isMutation bool) error {
-	return c.doRequestWithParityHandle(requestData, output, isMutation, nil)
+func (c *OsoClientImpl) doRequest(ctx context.Context, requestData RequestData, output interface{}, isMutation bool) error {
+	return c.doRequestWithParityHandle(ctx, requestData, output, isMutation, nil)
 }
 
 // Actually send the request. Takes request data that can be used to build the
 // relevant request with different base urls. This is needed to handle falling
 // back to a host at a different base url.
-func (c *OsoClientImpl) doRequestWithParityHandle(requestData RequestData, output interface{}, isMutation bool, parityHandle *ParityHandle) error {
-	req, err := c.apiCall(requestData)
+func (c *OsoClientImpl) doRequestWithParityHandle(ctx context.Context, requestData RequestData, output interface{}, isMutation bool, parityHandle *ParityHandle) error {
+	// Checked up front because a failed retryablehttp call closes the pool's idle connections.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	req, err := c.apiCall(ctx, requestData)
 	if err != nil {
 		return err
 	}
@@ -342,10 +347,20 @@ func (c *OsoClientImpl) doRequestWithParityHandle(requestData RequestData, outpu
 	if e != nil || res.StatusCode == 400 || res.StatusCode >= 500 {
 		// attempt to make a final request to fallbackURL if configured
 		if c.fallbackEligible(req.URL.EscapedPath(), req.Method) {
+			if e == nil {
+				res.Body.Close()
+			}
+			// A done ctx means the caller has given up, so don't try the fallback.
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				if e != nil && errors.Is(e, ctxErr) {
+					return e
+				}
+				return ctxErr
+			}
 			// Build a new request object for the fallback request
 			// NOTE: We can't reuse the original request object because the data in
 			// the body is already consumed at this point.
-			req, e := c.fallbackApiCall(requestData)
+			req, e := c.fallbackApiCall(ctx, requestData)
 			if e != nil {
 				return e
 			}
@@ -392,7 +407,7 @@ func (c *OsoClientImpl) doRequestWithParityHandle(requestData RequestData, outpu
 		if requestID == "" {
 			return errors.New("unable to use Parity Handle: no request ID returned from Oso")
 		}
-		if err := parityHandle.set(requestID, c); err != nil {
+		if err := parityHandle.set(ctx, requestID, c); err != nil {
 			return err
 		}
 	}
@@ -407,7 +422,7 @@ func (c *OsoClientImpl) doRequestWithParityHandle(requestData RequestData, outpu
 	return nil
 }
 
-func (c *OsoClientImpl) get(path string, query map[string]string, output interface{}) error {
+func (c *OsoClientImpl) get(ctx context.Context, path string, query map[string]string, output interface{}) error {
 	requestData := RequestData{
 		method: "GET",
 		path:   path,
@@ -415,79 +430,79 @@ func (c *OsoClientImpl) get(path string, query map[string]string, output interfa
 		query:  query,
 	}
 
-	return c.doRequest(requestData, output, false)
+	return c.doRequest(ctx, requestData, output, false)
 }
 
-func (c *OsoClientImpl) post(path string, data interface{}, output interface{}, isMutation bool) error {
-	return c.postWithParityHandle(path, data, output, isMutation, nil)
+func (c *OsoClientImpl) post(ctx context.Context, path string, data interface{}, output interface{}, isMutation bool) error {
+	return c.postWithParityHandle(ctx, path, data, output, isMutation, nil)
 }
 
-func (c *OsoClientImpl) postWithParityHandle(path string, data interface{}, output interface{}, isMutation bool, parityHandle *ParityHandle) error {
+func (c *OsoClientImpl) postWithParityHandle(ctx context.Context, path string, data interface{}, output interface{}, isMutation bool, parityHandle *ParityHandle) error {
 	requestData := RequestData{
 		method: "POST",
 		path:   path,
 		data:   data,
 		query:  nil,
 	}
-	return c.doRequestWithParityHandle(requestData, output, isMutation, parityHandle)
+	return c.doRequestWithParityHandle(ctx, requestData, output, isMutation, parityHandle)
 }
 
-func (c *OsoClientImpl) getPolicyMetadataResult(version *string) (*getPolicyMetadataResult, error) {
+func (c *OsoClientImpl) getPolicyMetadataResult(ctx context.Context, version *string) (*getPolicyMetadataResult, error) {
 	var result getPolicyMetadataResult
 	params := make(map[string]string)
 	if version != nil {
 		params["version"] = *version
 	}
-	if e := c.get("/policy_metadata", params, &result); e != nil {
+	if e := c.get(ctx, "/policy_metadata", params, &result); e != nil {
 		return nil, e
 	}
 	return &result, nil
 }
 
-func (c *OsoClientImpl) postPolicy(data policy) (*apiResult, error) {
+func (c *OsoClientImpl) postPolicy(ctx context.Context, data policy) (*apiResult, error) {
 	var resBody apiResult
-	if e := c.post("/policy", data, &resBody, true); e != nil {
+	if e := c.post(ctx, "/policy", data, &resBody, true); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postFacts(data fact) (*apiResult, error) {
+func (c *OsoClientImpl) postFacts(ctx context.Context, data fact) (*apiResult, error) {
 	url := "/batch"
 	changesets := []factChangeset{batchInserts{Inserts: []fact{data}}}
 
 	var resBody apiResult
-	if e := c.post(url, changesets, &resBody, true); e != nil {
+	if e := c.post(ctx, url, changesets, &resBody, true); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) deleteFacts(data factPattern) (*apiResult, error) {
+func (c *OsoClientImpl) deleteFacts(ctx context.Context, data factPattern) (*apiResult, error) {
 	url := "/batch"
 
 	changesets := []factChangeset{batchDeletes{Deletes: []factPattern{data}}}
 	var resBody apiResult
-	if e := c.post(url, changesets, &resBody, true); e != nil {
+	if e := c.post(ctx, url, changesets, &resBody, true); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postBatch(data []factChangeset) (*apiResult, error) {
+func (c *OsoClientImpl) postBatch(ctx context.Context, data []factChangeset) (*apiResult, error) {
 	url := "/batch"
 	var resBody apiResult
-	if e := c.post(url, data, &resBody, true); e != nil {
+	if e := c.post(ctx, url, data, &resBody, true); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postAuthorize(data authorizeQuery, parityHandle *ParityHandle) (*authorizeResult, error) {
+func (c *OsoClientImpl) postAuthorize(ctx context.Context, data authorizeQuery, parityHandle *ParityHandle) (*authorizeResult, error) {
 	url := "/authorize"
 	var resBody authorizeResult
 
-	e := c.postWithParityHandle(url, data, &resBody, false, parityHandle)
+	e := c.postWithParityHandle(ctx, url, data, &resBody, false, parityHandle)
 
 	if e != nil {
 		return nil, e
@@ -495,43 +510,43 @@ func (c *OsoClientImpl) postAuthorize(data authorizeQuery, parityHandle *ParityH
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postList(data listQuery) (*listResult, error) {
+func (c *OsoClientImpl) postList(ctx context.Context, data listQuery) (*listResult, error) {
 	url := "/list"
 	var resBody listResult
-	if e := c.post(url, data, &resBody, false); e != nil {
+	if e := c.post(ctx, url, data, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postActions(data actionsQuery) (*actionsResult, error) {
+func (c *OsoClientImpl) postActions(ctx context.Context, data actionsQuery) (*actionsResult, error) {
 	url := "/actions"
 	var resBody actionsResult
-	if e := c.post(url, data, &resBody, false); e != nil {
+	if e := c.post(ctx, url, data, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postQuery(data query) (*queryResult, error) {
+func (c *OsoClientImpl) postQuery(ctx context.Context, data query) (*queryResult, error) {
 	url := "/evaluate_query"
 	var resBody queryResult
-	if e := c.post(url, data, &resBody, false); e != nil {
+	if e := c.post(ctx, url, data, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) clearData() (*apiResult, error) {
+func (c *OsoClientImpl) clearData(ctx context.Context) (*apiResult, error) {
 	url := "/clear_data"
 	var resBody apiResult
-	if e := c.post(url, nil, &resBody, true); e != nil {
+	if e := c.post(ctx, url, nil, &resBody, true); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) getFacts(data factPattern) ([]fact, error) {
+func (c *OsoClientImpl) getFacts(ctx context.Context, data factPattern) ([]fact, error) {
 	url := "/facts"
 	params := make(map[string]string)
 	params["predicate"] = data.Predicate
@@ -544,13 +559,13 @@ func (c *OsoClientImpl) getFacts(data factPattern) ([]fact, error) {
 		}
 	}
 	var resBody []fact
-	if e := c.get(url, params, &resBody); e != nil {
+	if e := c.get(ctx, url, params, &resBody); e != nil {
 		return nil, e
 	}
 	return resBody, nil
 }
 
-func (c *OsoClientImpl) postAuthorizeQuery(query authorizeQuery, parityHandle *ParityHandle) (*localQueryResult, error) {
+func (c *OsoClientImpl) postAuthorizeQuery(ctx context.Context, query authorizeQuery, parityHandle *ParityHandle) (*localQueryResult, error) {
 	url := "/authorize_query"
 	data := localAuthQuery{
 		Query:        query,
@@ -558,7 +573,7 @@ func (c *OsoClientImpl) postAuthorizeQuery(query authorizeQuery, parityHandle *P
 	}
 	var resBody localQueryResult
 
-	e := c.postWithParityHandle(url, data, &resBody, false, parityHandle)
+	e := c.postWithParityHandle(ctx, url, data, &resBody, false, parityHandle)
 
 	if e != nil {
 		return nil, e
@@ -566,7 +581,7 @@ func (c *OsoClientImpl) postAuthorizeQuery(query authorizeQuery, parityHandle *P
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postListQuery(query listQuery, column string) (*localQueryResult, error) {
+func (c *OsoClientImpl) postListQuery(ctx context.Context, query listQuery, column string) (*localQueryResult, error) {
 	url := "/list_query"
 	data := localListQuery{
 		Query:        query,
@@ -574,26 +589,26 @@ func (c *OsoClientImpl) postListQuery(query listQuery, column string) (*localQue
 		DataBindings: c.dataBindings,
 	}
 	var resBody localQueryResult
-	if e := c.post(url, data, &resBody, false); e != nil {
+	if e := c.post(ctx, url, data, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postActionsQuery(query actionsQuery) (*localQueryResult, error) {
+func (c *OsoClientImpl) postActionsQuery(ctx context.Context, query actionsQuery) (*localQueryResult, error) {
 	url := "/actions_query"
 	data := localActionsQuery{
 		Query:        query,
 		DataBindings: c.dataBindings,
 	}
 	var resBody localQueryResult
-	if e := c.post(url, data, &resBody, false); e != nil {
+	if e := c.post(ctx, url, data, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postQueryLocal(query query, mode interface{}) (*localQueryResult, error) {
+func (c *OsoClientImpl) postQueryLocal(ctx context.Context, query query, mode interface{}) (*localQueryResult, error) {
 	url := "/evaluate_query_local"
 	data := localQuery{
 		Query:        query,
@@ -601,15 +616,15 @@ func (c *OsoClientImpl) postQueryLocal(query query, mode interface{}) (*localQue
 		Mode:         mode,
 	}
 	var resBody localQueryResult
-	if e := c.post(url, data, &resBody, false); e != nil {
+	if e := c.post(ctx, url, data, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil
 }
 
-func (c *OsoClientImpl) postExpectedResult(expectedResult expectedResult) (*apiResult, error) {
+func (c *OsoClientImpl) postExpectedResult(ctx context.Context, expectedResult expectedResult) (*apiResult, error) {
 	var resBody apiResult
-	if e := c.post("/expect", expectedResult, &resBody, false); e != nil {
+	if e := c.post(ctx, "/expect", expectedResult, &resBody, false); e != nil {
 		return nil, e
 	}
 	return &resBody, nil

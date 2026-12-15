@@ -1,6 +1,7 @@
 package oso
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -273,7 +274,7 @@ var initializeServer sync.Once
 func getRealServerClients(t *testing.T) OsoTestClients {
 	testClients := getOsoTestClients(USE_REAL_SERVER)
 	initializeServer.Do(func() {
-		testClients.valid.clearData()
+		testClients.valid.clearData(context.Background())
 		err := testClients.valid.Batch(func(tx BatchTransaction) {
 			for _, fact := range getTestFacts() {
 				tx.Insert(fact)

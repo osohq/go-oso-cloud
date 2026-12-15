@@ -1,8 +1,12 @@
 // Oso Client cloud for Golang.
 // For more detailed documentation, see https://www.osohq.com/docs/app-integration/client-apis/go
+//
+// Methods ending in Ctx take a [context.Context] whose cancellation and deadline bound the whole call,
+// including retries and fallback. Methods named WithContext take context facts, not a [context.Context].
 package oso
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -314,30 +318,52 @@ func (tx batchTransaction) privateMarker() {}
 // For more information on these functions, see [OsoClientImpl].
 type OsoClient interface {
 	Insert(fact Fact) error
+	InsertCtx(ctx context.Context, fact Fact) error
 	Delete(factOrFactPattern IntoFactPattern) error
+	DeleteCtx(ctx context.Context, factOrFactPattern IntoFactPattern) error
 	Batch(func(tx BatchTransaction)) error
+	BatchCtx(ctx context.Context, fn func(tx BatchTransaction)) error
 	Get(factOrFactPattern IntoFactPattern) ([]Fact, error)
+	GetCtx(ctx context.Context, factOrFactPattern IntoFactPattern) ([]Fact, error)
 
 	Policy(policy string) error
+	PolicyCtx(ctx context.Context, policy string) error
 	GetPolicyMetadata() (*PolicyMetadata, error)
+	GetPolicyMetadataCtx(ctx context.Context) (*PolicyMetadata, error)
 
 	Actions(actor Value, resource Value) ([]string, error)
+	ActionsCtx(ctx context.Context, actor Value, resource Value) ([]string, error)
 	ActionsWithContext(actor Value, resource Value, contextFacts []Fact) ([]string, error)
+	ActionsWithContextCtx(ctx context.Context, actor Value, resource Value, contextFacts []Fact) ([]string, error)
 	Authorize(actor Value, action string, resource Value) (bool, error)
+	AuthorizeCtx(ctx context.Context, actor Value, action string, resource Value) (bool, error)
 	AuthorizeWithContext(actor Value, action string, resource Value, contextFacts []Fact) (bool, error)
+	AuthorizeWithContextCtx(ctx context.Context, actor Value, action string, resource Value, contextFacts []Fact) (bool, error)
 	AuthorizeWithOptions(actor Value, action string, resource Value, options *AuthorizeOptions) (bool, error)
+	AuthorizeWithOptionsCtx(ctx context.Context, actor Value, action string, resource Value, options *AuthorizeOptions) (bool, error)
 	List(actor Value, action string, resource string, contextFacts []Fact) ([]string, error)
+	ListCtx(ctx context.Context, actor Value, action string, resource string, contextFacts []Fact) ([]string, error)
 	ListWithContext(actor Value, action string, resource string, contextFacts []Fact) ([]string, error)
+	ListWithContextCtx(ctx context.Context, actor Value, action string, resource string, contextFacts []Fact) ([]string, error)
 	ListPaginated(actor Value, action string, resourceType string, pageSize int, pageToken *string) (*ListPage, error)
+	ListPaginatedCtx(ctx context.Context, actor Value, action string, resourceType string, pageSize int, pageToken *string) (*ListPage, error)
 	ListPaginatedWithContext(actor Value, action string, resourceType string, pageSize int, pageToken *string, contextFacts []Fact) (*ListPage, error)
+	ListPaginatedWithContextCtx(ctx context.Context, actor Value, action string, resourceType string, pageSize int, pageToken *string, contextFacts []Fact) (*ListPage, error)
 	BuildQuery(query QueryFact) QueryBuilder
 	AuthorizeLocal(actor Value, action string, resource Value) (string, error)
+	AuthorizeLocalCtx(ctx context.Context, actor Value, action string, resource Value) (string, error)
 	AuthorizeLocalWithContext(actor Value, action string, resource Value, contextFacts []Fact) (string, error)
+	AuthorizeLocalWithContextCtx(ctx context.Context, actor Value, action string, resource Value, contextFacts []Fact) (string, error)
 	AuthorizeLocalWithOptions(actor Value, action string, resource Value, options *AuthorizeOptions) (string, error)
+	AuthorizeLocalWithOptionsCtx(ctx context.Context, actor Value, action string, resource Value, options *AuthorizeOptions) (string, error)
 	ListLocal(actor Value, action string, resource string, column string) (string, error)
+	ListLocalCtx(ctx context.Context, actor Value, action string, resource string, column string) (string, error)
 	ListLocalWithContext(actor Value, action string, resource string, column string, contextFacts []Fact) (string, error)
+	ListLocalWithContextCtx(ctx context.Context, actor Value, action string, resource string, column string, contextFacts []Fact) (string, error)
 	ActionsLocal(actor Value, resource Value) (string, error)
+	ActionsLocalCtx(ctx context.Context, actor Value, resource Value) (string, error)
 	ActionsLocalWithContext(actor Value, resource Value, contextFacts []Fact) (string, error)
+	ActionsLocalWithContextCtx(ctx context.Context, actor Value, resource Value, contextFacts []Fact) (string, error)
 }
 
 // The default implementation of [OsoClient]. Create an instance using the constructor
@@ -491,7 +517,12 @@ func NewClientWithLoggerAndDataBindings(url string, apiKey string, logger interf
 // Check a permission depending on data both in Oso Cloud and stored in a local database:
 // Returns a SQL query to run against the local database.
 func (c OsoClientImpl) AuthorizeLocal(actor Value, action string, resource Value) (string, error) {
-	return c.AuthorizeLocalWithOptions(actor, action, resource, &AuthorizeOptions{
+	return c.AuthorizeLocalCtx(context.Background(), actor, action, resource)
+}
+
+// AuthorizeLocalCtx is like [OsoClientImpl.AuthorizeLocal] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) AuthorizeLocalCtx(ctx context.Context, actor Value, action string, resource Value) (string, error) {
+	return c.AuthorizeLocalWithOptionsCtx(ctx, actor, action, resource, &AuthorizeOptions{
 		ContextFacts: []Fact{},
 		ParityHandle: nil,
 	})
@@ -500,13 +531,23 @@ func (c OsoClientImpl) AuthorizeLocal(actor Value, action string, resource Value
 // Check a permission depending on data both in Oso Cloud and stored in a local database:
 // Returns a SQL query to run against the local database.
 func (c OsoClientImpl) AuthorizeLocalWithContext(actor Value, action string, resource Value, contextFacts []Fact) (string, error) {
-	return c.AuthorizeLocalWithOptions(actor, action, resource, &AuthorizeOptions{
+	return c.AuthorizeLocalWithContextCtx(context.Background(), actor, action, resource, contextFacts)
+}
+
+// AuthorizeLocalWithContextCtx is like [OsoClientImpl.AuthorizeLocalWithContext] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) AuthorizeLocalWithContextCtx(ctx context.Context, actor Value, action string, resource Value, contextFacts []Fact) (string, error) {
+	return c.AuthorizeLocalWithOptionsCtx(ctx, actor, action, resource, &AuthorizeOptions{
 		ContextFacts: contextFacts,
 		ParityHandle: nil,
 	})
 }
 
 func (c OsoClientImpl) AuthorizeLocalWithOptions(actor Value, action string, resource Value, options *AuthorizeOptions) (string, error) {
+	return c.AuthorizeLocalWithOptionsCtx(context.Background(), actor, action, resource, options)
+}
+
+// AuthorizeLocalWithOptionsCtx is like [OsoClientImpl.AuthorizeLocalWithOptions] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) AuthorizeLocalWithOptionsCtx(ctx context.Context, actor Value, action string, resource Value, options *AuthorizeOptions) (string, error) {
 	actorT, err := toConcreteValue(actor)
 	if err != nil {
 		return "", err
@@ -529,7 +570,7 @@ func (c OsoClientImpl) AuthorizeLocalWithOptions(actor Value, action string, res
 		parityHandle = options.ParityHandle
 	}
 
-	resp, err := c.postAuthorizeQuery(payload, parityHandle)
+	resp, err := c.postAuthorizeQuery(ctx, payload, parityHandle)
 	if err != nil {
 		return "", err
 	}
@@ -539,12 +580,22 @@ func (c OsoClientImpl) AuthorizeLocalWithOptions(actor Value, action string, res
 // List authorized resources depending on data both in Oso Cloud and stored in a local database:
 // Returns a SQL query to run against the local database.
 func (c OsoClientImpl) ListLocal(actor Value, action string, resourceType string, column string) (string, error) {
-	return c.ListLocalWithContext(actor, action, resourceType, column, []Fact{})
+	return c.ListLocalCtx(context.Background(), actor, action, resourceType, column)
+}
+
+// ListLocalCtx is like [OsoClientImpl.ListLocal] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ListLocalCtx(ctx context.Context, actor Value, action string, resourceType string, column string) (string, error) {
+	return c.ListLocalWithContextCtx(ctx, actor, action, resourceType, column, []Fact{})
 }
 
 // List authorized resources depending on data both in Oso Cloud and stored in a local database:
 // Returns a SQL query to run against the local database.
 func (c OsoClientImpl) ListLocalWithContext(actor Value, action string, resourceType string, column string, contextFacts []Fact) (string, error) {
+	return c.ListLocalWithContextCtx(context.Background(), actor, action, resourceType, column, contextFacts)
+}
+
+// ListLocalWithContextCtx is like [OsoClientImpl.ListLocalWithContext] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ListLocalWithContextCtx(ctx context.Context, actor Value, action string, resourceType string, column string, contextFacts []Fact) (string, error) {
 	actorT, err := toConcreteValue(actor)
 	if err != nil {
 		return "", err
@@ -558,7 +609,7 @@ func (c OsoClientImpl) ListLocalWithContext(actor Value, action string, resource
 		ContextFacts: mapToInternalFacts(contextFacts),
 	}
 
-	resp, err := c.postListQuery(payload, column)
+	resp, err := c.postListQuery(ctx, payload, column)
 	if err != nil {
 		return "", err
 	}
@@ -569,13 +620,23 @@ func (c OsoClientImpl) ListLocalWithContext(actor Value, action string, resource
 // an actor can perform on a resource.
 // Returns a SQL query to run against the local database.
 func (c OsoClientImpl) ActionsLocal(actor Value, resource Value) (string, error) {
-	return c.ActionsLocalWithContext(actor, resource, []Fact{})
+	return c.ActionsLocalCtx(context.Background(), actor, resource)
+}
+
+// ActionsLocalCtx is like [OsoClientImpl.ActionsLocal] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ActionsLocalCtx(ctx context.Context, actor Value, resource Value) (string, error) {
+	return c.ActionsLocalWithContextCtx(ctx, actor, resource, []Fact{})
 }
 
 // Fetches a query that can be run against your database to determine the actions
 // an actor can perform on a resource.
 // Returns a SQL query to run against the local database.
 func (c OsoClientImpl) ActionsLocalWithContext(actor Value, resource Value, contextFacts []Fact) (string, error) {
+	return c.ActionsLocalWithContextCtx(context.Background(), actor, resource, contextFacts)
+}
+
+// ActionsLocalWithContextCtx is like [OsoClientImpl.ActionsLocalWithContext] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ActionsLocalWithContextCtx(ctx context.Context, actor Value, resource Value, contextFacts []Fact) (string, error) {
 	actorT, err := toConcreteValue(actor)
 	if err != nil {
 		return "", err
@@ -592,7 +653,7 @@ func (c OsoClientImpl) ActionsLocalWithContext(actor Value, resource Value, cont
 		ContextFacts: mapToInternalFacts(contextFacts),
 	}
 
-	resp, err := c.postActionsQuery(payload)
+	resp, err := c.postActionsQuery(ctx, payload)
 	if err != nil {
 		return "", err
 	}
@@ -602,7 +663,12 @@ func (c OsoClientImpl) ActionsLocalWithContext(actor Value, resource Value, cont
 // Determines whether or not an action is allowed, based on a combination of
 // authorization data and policy logic.
 func (c OsoClientImpl) Authorize(actor Value, action string, resource Value) (bool, error) {
-	return c.AuthorizeWithOptions(actor, action, resource, &AuthorizeOptions{
+	return c.AuthorizeCtx(context.Background(), actor, action, resource)
+}
+
+// AuthorizeCtx is like [OsoClientImpl.Authorize] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) AuthorizeCtx(ctx context.Context, actor Value, action string, resource Value) (bool, error) {
+	return c.AuthorizeWithOptionsCtx(ctx, actor, action, resource, &AuthorizeOptions{
 		ContextFacts: []Fact{},
 		ParityHandle: nil,
 	})
@@ -611,13 +677,23 @@ func (c OsoClientImpl) Authorize(actor Value, action string, resource Value) (bo
 // Determines whether or not an action is allowed, based on a combination of
 // authorization data (including the given context facts) and policy logic.
 func (c OsoClientImpl) AuthorizeWithContext(actor Value, action string, resource Value, contextFacts []Fact) (bool, error) {
-	return c.AuthorizeWithOptions(actor, action, resource, &AuthorizeOptions{
+	return c.AuthorizeWithContextCtx(context.Background(), actor, action, resource, contextFacts)
+}
+
+// AuthorizeWithContextCtx is like [OsoClientImpl.AuthorizeWithContext] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) AuthorizeWithContextCtx(ctx context.Context, actor Value, action string, resource Value, contextFacts []Fact) (bool, error) {
+	return c.AuthorizeWithOptionsCtx(ctx, actor, action, resource, &AuthorizeOptions{
 		ContextFacts: contextFacts,
 		ParityHandle: nil,
 	})
 }
 
 func (c OsoClientImpl) AuthorizeWithOptions(actor Value, action string, resource Value, options *AuthorizeOptions) (bool, error) {
+	return c.AuthorizeWithOptionsCtx(context.Background(), actor, action, resource, options)
+}
+
+// AuthorizeWithOptionsCtx is like [OsoClientImpl.AuthorizeWithOptions] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) AuthorizeWithOptionsCtx(ctx context.Context, actor Value, action string, resource Value, options *AuthorizeOptions) (bool, error) {
 	actorT, err := toConcreteValue(actor)
 	if err != nil {
 		return false, err
@@ -639,7 +715,7 @@ func (c OsoClientImpl) AuthorizeWithOptions(actor Value, action string, resource
 		parityHandle = options.ParityHandle
 	}
 
-	resp, err := c.postAuthorize(payload, parityHandle)
+	resp, err := c.postAuthorize(ctx, payload, parityHandle)
 	if err != nil {
 		return false, err
 	}
@@ -648,10 +724,16 @@ func (c OsoClientImpl) AuthorizeWithOptions(actor Value, action string, resource
 
 // Fetches a list of resource ids on which an actor can perform a particular action, considering the given context facts.
 func (c OsoClientImpl) ListWithContext(actor Value, action string, resourceType string, contextFacts []Fact) ([]string, error) {
+	return c.ListWithContextCtx(context.Background(), actor, action, resourceType, contextFacts)
+}
+
+// ListWithContextCtx is like [OsoClientImpl.ListWithContext] but uses ctx for cancellation and deadlines.
+// The deadline bounds the whole call, across every page.
+func (c OsoClientImpl) ListWithContextCtx(ctx context.Context, actor Value, action string, resourceType string, contextFacts []Fact) ([]string, error) {
 	var allResults []string
 	var pageToken *string
 	for {
-		page, err := c.ListPaginatedWithContext(actor, action, resourceType, 10000, pageToken, contextFacts)
+		page, err := c.ListPaginatedWithContextCtx(ctx, actor, action, resourceType, 10000, pageToken, contextFacts)
 		if err != nil {
 			return nil, err
 		}
@@ -666,19 +748,36 @@ func (c OsoClientImpl) ListWithContext(actor Value, action string, resourceType 
 
 // Fetches a list of resource ids on which an actor can perform a particular action.
 func (c OsoClientImpl) List(actor Value, action string, resourceType string, contextFacts []Fact) ([]string, error) {
-	return c.ListWithContext(actor, action, resourceType, nil)
+	return c.ListCtx(context.Background(), actor, action, resourceType, contextFacts)
+}
+
+// ListCtx is like [OsoClientImpl.List] but uses ctx for cancellation and deadlines.
+// The deadline bounds the whole call, across every page.
+func (c OsoClientImpl) ListCtx(ctx context.Context, actor Value, action string, resourceType string, contextFacts []Fact) ([]string, error) {
+	return c.ListWithContextCtx(ctx, actor, action, resourceType, nil)
 }
 
 // Fetches a page of resource ids on which an actor can perform a particular action.
 // Returns a ListPage with Results and NextPageToken. Pass NextPageToken to fetch subsequent pages.
 func (c OsoClientImpl) ListPaginated(actor Value, action string, resourceType string, pageSize int, pageToken *string) (*ListPage, error) {
-	return c.ListPaginatedWithContext(actor, action, resourceType, pageSize, pageToken, nil)
+	return c.ListPaginatedCtx(context.Background(), actor, action, resourceType, pageSize, pageToken)
+}
+
+// ListPaginatedCtx is like [OsoClientImpl.ListPaginated] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ListPaginatedCtx(ctx context.Context, actor Value, action string, resourceType string, pageSize int, pageToken *string) (*ListPage, error) {
+	return c.ListPaginatedWithContextCtx(ctx, actor, action, resourceType, pageSize, pageToken, nil)
 }
 
 // Fetches a page of resource ids on which an actor can perform a particular action,
 // considering the given context facts.
 // Returns a ListPage with Results and NextPageToken. Pass NextPageToken to fetch subsequent pages.
 func (c OsoClientImpl) ListPaginatedWithContext(actor Value, action string, resourceType string, pageSize int, pageToken *string, contextFacts []Fact) (*ListPage, error) {
+	return c.ListPaginatedWithContextCtx(context.Background(), actor, action, resourceType, pageSize, pageToken, contextFacts)
+}
+
+// ListPaginatedWithContextCtx is like [OsoClientImpl.ListPaginatedWithContext] but uses ctx for cancellation and deadlines.
+// Waiting for a page that isn't ready yet also stops when ctx is done.
+func (c OsoClientImpl) ListPaginatedWithContextCtx(ctx context.Context, actor Value, action string, resourceType string, pageSize int, pageToken *string, contextFacts []Fact) (*ListPage, error) {
 	actorT, err := toConcreteValue(actor)
 	if err != nil {
 		return nil, err
@@ -696,11 +795,17 @@ func (c OsoClientImpl) ListPaginatedWithContext(actor Value, action string, reso
 	var resp *listResult
 	var lastErr error
 	for retry := 0; retry < 10; retry++ {
-		resp, lastErr = c.postList(payload)
+		resp, lastErr = c.postList(ctx, payload)
 		if lastErr != nil {
 			var osoErr *osoError
 			if errors.As(lastErr, &osoErr) && osoErr.statusCode == 409 && osoErr.retryAfter > 0 && retry < 9 {
-				time.Sleep(time.Duration(osoErr.retryAfter) * time.Second)
+				timer := time.NewTimer(time.Duration(osoErr.retryAfter) * time.Second)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return nil, ctx.Err()
+				case <-timer.C:
+				}
 				continue
 			}
 			return nil, lastErr
@@ -719,6 +824,11 @@ func (c OsoClientImpl) ListPaginatedWithContext(actor Value, action string, reso
 // Fetches a list of actions which an actor can perform on a particular
 // resource, considering the given context facts.
 func (c OsoClientImpl) ActionsWithContext(actor Value, resource Value, contextFacts []Fact) ([]string, error) {
+	return c.ActionsWithContextCtx(context.Background(), actor, resource, contextFacts)
+}
+
+// ActionsWithContextCtx is like [OsoClientImpl.ActionsWithContext] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ActionsWithContextCtx(ctx context.Context, actor Value, resource Value, contextFacts []Fact) ([]string, error) {
 	actorT, err := toConcreteValue(actor)
 	if err != nil {
 		return nil, err
@@ -735,7 +845,7 @@ func (c OsoClientImpl) ActionsWithContext(actor Value, resource Value, contextFa
 		ContextFacts: mapToInternalFacts(contextFacts),
 	}
 
-	resp, err := c.postActions(payload)
+	resp, err := c.postActions(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -744,16 +854,26 @@ func (c OsoClientImpl) ActionsWithContext(actor Value, resource Value, contextFa
 
 // Fetches a list of actions which an actor can perform on a particular resource.
 func (c OsoClientImpl) Actions(actor Value, resource Value) ([]string, error) {
-	return c.ActionsWithContext(actor, resource, nil)
+	return c.ActionsCtx(context.Background(), actor, resource)
+}
+
+// ActionsCtx is like [OsoClientImpl.Actions] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) ActionsCtx(ctx context.Context, actor Value, resource Value) ([]string, error) {
+	return c.ActionsWithContextCtx(ctx, actor, resource, nil)
 }
 
 // Adds the given fact to Oso Cloud.
 func (c OsoClientImpl) Insert(fact Fact) error {
+	return c.InsertCtx(context.Background(), fact)
+}
+
+// InsertCtx is like [OsoClientImpl.Insert] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) InsertCtx(ctx context.Context, fact Fact) error {
 	internalFact, err := toInternalFact(fact)
 	if err != nil {
 		return err
 	}
-	_, err = c.postFacts(*internalFact)
+	_, err = c.postFacts(ctx, *internalFact)
 	if err != nil {
 		return err
 	}
@@ -777,11 +897,16 @@ func (c OsoClientImpl) Insert(fact Fact) error {
 // "alice", the second argument is anything, and the third argument is a
 // Repo.
 func (c OsoClientImpl) Delete(pattern IntoFactPattern) error {
+	return c.DeleteCtx(context.Background(), pattern)
+}
+
+// DeleteCtx is like [OsoClientImpl.Delete] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) DeleteCtx(ctx context.Context, pattern IntoFactPattern) error {
 	payload, err := pattern.intoFactPattern()
 	if err != nil {
 		return err
 	}
-	_, err = c.deleteFacts(*payload)
+	_, err = c.deleteFacts(ctx, *payload)
 	if err != nil {
 		return err
 	}
@@ -797,12 +922,17 @@ func (c OsoClientImpl) Delete(pattern IntoFactPattern) error {
 //	  tx.Delete(NewFactPattern("has_role", NewValue("User", "bob"), nil, nil))
 //	})
 func (c OsoClientImpl) Batch(fn func(BatchTransaction)) error {
+	return c.BatchCtx(context.Background(), fn)
+}
+
+// BatchCtx is like [OsoClientImpl.Batch] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) BatchCtx(ctx context.Context, fn func(BatchTransaction)) error {
 	tx := batchTransaction{changesets: []factChangeset{}}
 	fn(&tx)
 	if tx.batcherror != nil {
 		return tx.batcherror
 	}
-	_, err := c.postBatch(tx.changesets)
+	_, err := c.postBatch(ctx, tx.changesets)
 	if err != nil {
 		return err
 	}
@@ -811,12 +941,17 @@ func (c OsoClientImpl) Batch(fn func(BatchTransaction)) error {
 
 // Lists facts that are stored in Oso Cloud that match the given [FactPattern].
 func (c OsoClientImpl) Get(pattern IntoFactPattern) ([]Fact, error) {
+	return c.GetCtx(context.Background(), pattern)
+}
+
+// GetCtx is like [OsoClientImpl.Get] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) GetCtx(ctx context.Context, pattern IntoFactPattern) ([]Fact, error) {
 	payload, err := pattern.intoFactPattern()
 	if err != nil {
 		return nil, err
 	}
 
-	resp, e := c.getFacts(*payload)
+	resp, e := c.getFacts(ctx, *payload)
 	if e != nil {
 		return nil, e
 	}
@@ -828,7 +963,12 @@ func (c OsoClientImpl) Get(pattern IntoFactPattern) ([]Fact, error) {
 
 // Returns metadata about the currently active policy.
 func (c OsoClientImpl) GetPolicyMetadata() (*PolicyMetadata, error) {
-	metadata, err := c.getPolicyMetadataResult(nil)
+	return c.GetPolicyMetadataCtx(context.Background())
+}
+
+// GetPolicyMetadataCtx is like [OsoClientImpl.GetPolicyMetadata] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) GetPolicyMetadataCtx(ctx context.Context) (*PolicyMetadata, error) {
+	metadata, err := c.getPolicyMetadataResult(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -838,11 +978,16 @@ func (c OsoClientImpl) GetPolicyMetadata() (*PolicyMetadata, error) {
 // Updates the active policy in Oso Cloud.
 // The string passed into this function should be written in Polar.
 func (c OsoClientImpl) Policy(p string) error {
+	return c.PolicyCtx(context.Background(), p)
+}
+
+// PolicyCtx is like [OsoClientImpl.Policy] but uses ctx for cancellation and deadlines.
+func (c OsoClientImpl) PolicyCtx(ctx context.Context, p string) error {
 	payload := policy{
 		Filename: nil,
 		Src:      p,
 	}
-	_, e := c.postPolicy(payload)
+	_, e := c.postPolicy(ctx, payload)
 	if e != nil {
 		return e
 	}
@@ -852,6 +997,8 @@ func (c OsoClientImpl) Policy(p string) error {
 // Query for an arbitrary expression:
 // Use [TypedVar] to create variables to use in the query,
 // and refer to them in the final [QueryBuilder.Evaluate] call to get their values.
+//
+// Each Evaluate* method has a *Ctx variant (e.g. [QueryBuilder.EvaluateCtx]) that takes a [context.Context].
 func (c OsoClientImpl) BuildQuery(query QueryFact) QueryBuilder {
 	return newBuilder(c, query)
 }
